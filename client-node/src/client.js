@@ -91,7 +91,7 @@ socket.on("data", (chunk) => {
       const from = msg.from ?? "server";
       const text = msg.text ?? "";
 
-      console.log(`\n[${tag}] ${from}: ${text}`);
+console.log(`\n[${tag}] ${from}: ${text}`);
     } catch {
       // Si el servidor enviara texto no-JSON (o llega corrupto), se imprime en bruto.
       console.log(`\n[RAW] ${line}`);

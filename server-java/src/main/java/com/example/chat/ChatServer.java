@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Asigna un nickname por defecto a cada cliente conectado.
  * - Crea un hilo por cliente mediante {@link ClientHandler} para soportar concurrencia.
  * - Mantiene un registro concurrente de clientes conectados para realizar broadcast
- *   y operaciones de administración (cambio de nick, listado de usuarios, desconexión).
+ *   y operaciones de administración (listado de usuarios, desconexión).
  *
  * Modelo de concurrencia:
  * - Un hilo principal acepta conexiones (accept loop).
@@ -24,28 +24,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Para compartir el estado (clientes conectados), se utiliza {@link ConcurrentHashMap}.
  */
 public class ChatServer {
-
-    /** Puerto TCP donde el servidor escucha conexiones entrantes. */
     private final int port;
-
-    /**
-     * Estructura concurrente de clientes conectados, indexada por nickname.
-     * Permite:
-     * - Broadcast a todos los clientes (iterando values()).
-     * - Validación de unicidad de nickname mediante putIfAbsent.
-     */
     private final ConcurrentHashMap<String, ClientHandler> clientsByNick = new ConcurrentHashMap<>();
-
-    /**
-     * Contador atómico para generar nicknames únicos por defecto (user1, user2, ...).
-     * AtomicInteger evita condiciones de carrera al incrementar desde múltiples hilos.
-     */
     private final AtomicInteger counter = new AtomicInteger(0);
 
     /**
      * Construye un servidor asociado a un puerto específico.
-     *
-     * @param port puerto TCP para escuchar conexiones
      */
     public ChatServer(int port) {
         this.port = port;
@@ -108,50 +92,6 @@ public class ChatServer {
     }
 
     /**
-     * Solicita el cambio de nickname para un cliente.
-     *
-     * Reglas:
-     * - No se aceptan nicks nulos o vacíos.
-     * - Solo se permiten caracteres alfanuméricos, guion y guion bajo.
-     * - Longitud: 3 a 20 caracteres.
-     * - El nuevo nick debe ser único: se reserva con putIfAbsent (operación atómica).
-     *
-     * Si el cambio es válido:
-     * - Se registra el handler con el nuevo nick.
-     * - Se elimina la entrada del nick anterior.
-     * - Se notifica al sistema.
-     *
-     * @param oldNick nickname actual del cliente
-     * @param newNick nickname solicitado
-     * @param handler referencia al handler del cliente (asociado a la conexión)
-     * @return true si el cambio se realizó; false si fue inválido u ocupado
-     */
-    public boolean changeNick(String oldNick, String newNick, ClientHandler handler) {
-        if (newNick == null || newNick.isBlank()) return false;
-        if (!newNick.matches("[a-zA-Z0-9_\\-]{3,20}")) return false;
-
-        // Reserva newNick si está libre (atómico en ConcurrentHashMap)
-        ClientHandler existing = clientsByNick.putIfAbsent(newNick, handler);
-        if (existing != null) return false;
-
-        // Libera oldNick y notifica el cambio
-        clientsByNick.remove(oldNick);
-        broadcastSystem(oldNick + " ahora es " + newNick);
-        return true;
-    }
-
-    /**
-     * Elimina a un cliente del registro del servidor.
-     * Se invoca típicamente cuando un {@link ClientHandler} detecta cierre de conexión.
-     *
-     * @param nick nickname del cliente a remover
-     */
-    public void removeClient(String nick) {
-        clientsByNick.remove(nick);
-        broadcastSystem(nick + " se ha desconectado.");
-    }
-
-    /**
      * Difunde un mensaje de chat a todos los clientes conectados.
      *
      * @param from nickname del emisor
@@ -165,24 +105,12 @@ public class ChatServer {
     }
 
     /**
-     * Difunde un mensaje del sistema a todos los clientes conectados.
      * Se utiliza para notificaciones como conexión/desconexión o cambios de nick.
-     *
-     * @param text contenido del mensaje del sistema
      */
     public void broadcastSystem(String text) {
         Message msg = new Message("system", "server", text);
         for (ClientHandler ch : clientsByNick.values()) {
             ch.send(msg);
         }
-    }
-
-    /**
-     * Devuelve un listado de usuarios conectados (nicknames) como texto.
-     *
-     * @return lista de nicknames separada por comas
-     */
-    public String listUsers() {
-        return String.join(", ", clientsByNick.keySet());
     }
 }
