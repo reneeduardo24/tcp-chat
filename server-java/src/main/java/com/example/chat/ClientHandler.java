@@ -53,7 +53,7 @@ public class ClientHandler implements Runnable {
     public void send(Message msg) {
         try {
             String json = mapper.writeValueAsString(msg);
-            synchronized (this) { // Asegura atomicidad por conexión (un mensaje completo por write)
+            synchronized (this) {
                 out.write(json);
                 out.write("\n");
                 out.flush();
